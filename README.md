@@ -33,6 +33,8 @@ Prefer the repo by hand? Copy the folder to `~/.config/opencode/skills/unslopped
 One copy only: two installs of the same skill both show up in the agent's skill
 list with the same name.
 
+To run the checker in GitHub Actions instead of by hand, copy `examples/github-action.yml` into your repo as `.github/workflows/prose-check.yml`. It installs the skill on the runner and checks `README.md` on every pull request. `node examples/verify.mjs` exercises the same invocation pattern against this repo's checker and asserts exit 0 on clean text and exit 1 on slop.
+
 ## layout
 
 The skill lives under `skills/unslopped/`, which is the layout the registry

@@ -1,0 +1,15 @@
+# Copy this file to .github/workflows/prose-check.yml in your repo.
+name: prose-check
+on: [pull_request]
+jobs:
+  slop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install unslopped
+        run: npx skills add diquu/unslopped -g
+      - name: Check prose
+        run: node "$HOME/.agents/skills/unslopped/scripts/slop.mjs" README.md
