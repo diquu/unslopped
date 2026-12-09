@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Line endings fixed across checkouts so the banned vocabulary file matches its generator on Windows too
+- Spanish README and Spanish fixtures, with a heading parity test
+- `score --json` output for CI consumers
+- Hook installer with dry-run and uninstall
+- GitHub Action example for consumers, and an automated release workflow
+
 ## 1.0.0
 
 First tagged release.
