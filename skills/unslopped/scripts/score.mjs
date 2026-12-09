@@ -14,7 +14,9 @@ import { dirname, join } from 'node:path';
 import { checkFile } from './slop.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const workspace = process.argv[2];
+const argv = process.argv.slice(2);
+const asJson = argv.includes('--json');
+const workspace = argv.find((a) => !a.startsWith('--'));
 
 if (!workspace) {
   console.error('usage: node scripts/score.mjs <workspace-dir>');
@@ -94,8 +96,9 @@ const cell = (r) => {
   return `${status.padEnd(5)} ${String(r.findings).padStart(2)} hallazgos ${String(r.words).padStart(4)} pal`;
 };
 
-console.log(`${'eval'.padEnd(nameWidth)}  con skill${' '.repeat(12)}  sin skill`);
-console.log('-'.repeat(nameWidth + 46));
+const out = [];
+out.push(`${'eval'.padEnd(nameWidth)}  con skill${' '.repeat(12)}  sin skill`);
+out.push('-'.repeat(nameWidth + 46));
 
 let saved = 0;
 let ran = 0;
@@ -103,11 +106,11 @@ let failed = 0;
 let missing = 0;
 
 for (const r of rows) {
-  console.log(`${r.name.padEnd(nameWidth)}  ${cell(r.with_skill).padEnd(27)}  ${cell(r.without_skill)}`);
+  out.push(`${r.name.padEnd(nameWidth)}  ${cell(r.with_skill).padEnd(27)}  ${cell(r.without_skill)}`);
 
   for (const [config, label] of [['with_skill', 'con skill'], ['without_skill', 'sin skill']]) {
     for (const failure of r[config]?.failures ?? []) {
-      console.log(`${' '.repeat(nameWidth)}  ${label}: ${failure}`);
+      out.push(`${' '.repeat(nameWidth)}  ${label}: ${failure}`);
     }
   }
 
@@ -119,24 +122,42 @@ for (const r of rows) {
   }
 
   if (r.with_skill && r.without_skill) {
-    // Positivo cuando la skill quita hallazgos. El signo estaba al reves y
-    // la tabla decia "de menos" con un numero negativo.
     const delta = r.without_skill.findings - r.with_skill.findings;
     saved += delta;
-    console.log(`${' '.repeat(nameWidth)}  hallazgos que quita la skill: ${delta > 0 ? '+' : ''}${delta}`);
+    out.push(`${' '.repeat(nameWidth)}  hallazgos que quita la skill: ${delta > 0 ? '+' : ''}${delta}`);
   }
 }
 
-console.log(`\nevals corridos: ${ran}, fallando: ${failed}, sin correr: ${missing}`);
-console.log(`total de hallazgos que quita la skill: ${saved}`);
-console.log('la columna sin skill es informativa: se espera que falle');
+out.push(`\nevals corridos: ${ran}, fallando: ${failed}, sin correr: ${missing}`);
+out.push(`total de hallazgos que quita la skill: ${saved}`);
+out.push('la columna sin skill es informativa: se espera que falle');
 
+let verdict;
 if (failed > 0) {
-  console.log(`\nveredicto: ${failed} ${failed === 1 ? 'eval falla' : 'evals fallan'}`);
+  verdict = `${failed} ${failed === 1 ? 'eval falla' : 'evals fallan'}`;
   process.exitCode = 1;
 } else if (ran === 0) {
-  console.log('\nveredicto: nada que graduar, ninguna carpeta con_skill');
+  verdict = 'nada que graduar, ninguna carpeta con_skill';
   process.exitCode = 2;
 } else {
-  console.log('\nveredicto: la columna con_skill pasa sus aserciones');
+  verdict = 'la columna con_skill pasa sus aserciones';
+}
+
+if (asJson) {
+  console.log(
+    JSON.stringify(
+      {
+        rows: rows.map((r) => ({ name: r.name, with_skill: r.with_skill, without_skill: r.without_skill })),
+        ran,
+        failed,
+        missing,
+        saved,
+        verdict,
+      },
+      null,
+      2,
+    ),
+  );
+} else {
+  console.log(`${out.join('\n')}\n\nveredicto: ${verdict}`);
 }

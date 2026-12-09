@@ -6,7 +6,7 @@
 // cada regla tiene una consecuencia comprobable.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -69,6 +69,10 @@ const EXPECTED = {
     bold: 3,
     emoji: 1,
   },
+  'slop-es.md': {
+    'banned-word': 5,
+    'banned-phrase': 1,
+  },
 };
 
 for (const [name, expected] of Object.entries(EXPECTED)) {
@@ -80,7 +84,7 @@ for (const [name, expected] of Object.entries(EXPECTED)) {
 
 // --- Los fixtures que tienen que pasar ----------------------------------
 
-for (const name of ['clean.md', 'wrong-shapes.md', 'tests-with-command.md']) {
+for (const name of ['clean.md', 'wrong-shapes.md', 'tests-with-command.md', 'clean-es.md']) {
   test(`fixture ${name} pasa el checker`, () => {
     const found = checkFile(join(FIXTURES, name), fixture(name), false);
     assert.deepEqual(found, [], `hallazgos inesperados: ${JSON.stringify(found, null, 2)}`);
@@ -386,6 +390,78 @@ test('release-notes sin seccion sale con 1', () => {
     });
     assert.equal(r.status, 1);
     assert.match(r.stderr, /no changelog section/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('el recorrido salta node_modules y directorios ocultos', () => {
+  const dir = tempDir({ 'clean.md': 'ok\n' });
+  try {
+    mkdirSync(join(dir, 'node_modules'));
+    writeFileSync(join(dir, 'node_modules', 'skip.md'), 'delve seamless robust\n');
+    mkdirSync(join(dir, '.hidden'));
+    writeFileSync(join(dir, '.hidden', 'skip.md'), 'delve seamless robust\n');
+    const r = run([dir], { cwd: dir });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('score --json emite las filas y sale 0 con con_skill limpio', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'slop-score-'));
+  try {
+    mkdirSync(join(dir, 'pr-body', 'with_skill'), { recursive: true });
+    mkdirSync(join(dir, 'pr-body', 'without_skill'), { recursive: true });
+    writeFileSync(join(dir, 'pr-body', 'with_skill', 'output.md'), 'node check.js ok\n');
+    writeFileSync(
+      join(dir, 'pr-body', 'without_skill', 'output.md'),
+      'delve seamless robust comprehensive\n',
+    );
+    const r = spawnSync(process.execPath, [join(SKILL, 'scripts/score.mjs'), '--json', dir], {
+      encoding: 'utf8',
+      cwd: dir,
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const data = JSON.parse(r.stdout);
+    const row = data.rows.find((x) => x.name === 'pr-body');
+    assert.deepEqual(row.with_skill.failures, []);
+    assert.ok(data.saved > 0, `saved=${data.saved}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('install-hook dry-run no escribe, install fija y uninstall retira solo lo suyo', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'slop-install-'));
+  const script = join(REPO, 'scripts/install-hook.mjs');
+  const runHook = (args) =>
+    spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', cwd: dir });
+  const gitOut = (args) => spawnSync('git', args, { encoding: 'utf8', cwd: dir });
+  try {
+    assert.equal(gitOut(['init', '-q']).status, 0);
+    mkdirSync(join(dir, '.githooks'));
+    writeFileSync(join(dir, '.githooks', 'pre-commit'), '#!/bin/sh\n');
+
+    const dry = runHook(['--dry-run']);
+    assert.equal(dry.status, 0, dry.stderr);
+    assert.match(dry.stdout, /core\.hooksPath/);
+    assert.notEqual(gitOut(['config', '--get', 'core.hooksPath']).status, 0);
+
+    const inst = runHook([]);
+    assert.equal(inst.status, 0, inst.stderr);
+    assert.equal(gitOut(['config', '--get', 'core.hooksPath']).stdout.trim(), join(dir, '.githooks'));
+
+    gitOut(['config', 'core.hooksPath', '/tmp/otro']);
+    const foreign = runHook(['--uninstall']);
+    assert.equal(foreign.status, 1);
+    assert.match(foreign.stderr, /no lo toco/);
+
+    gitOut(['config', 'core.hooksPath', join(dir, '.githooks')]);
+    const un = runHook(['--uninstall']);
+    assert.equal(un.status, 0, un.stderr);
+    assert.notEqual(gitOut(['config', '--get', 'core.hooksPath']).status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
