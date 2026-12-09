@@ -358,3 +358,35 @@ test('la lista de palabras queda exenta incluso en strict', () => {
   const found = checkFile(file, readFileSync(file, 'utf8'), true);
   assert.deepEqual(found, [], 'la lista nombra las palabras, es su trabajo');
 });
+
+// --- Notas de release -----------------------------------------------------
+
+test('release-notes extrae la seccion de una version', () => {
+  const dir = tempDir({
+    'CHANGELOG.md': '# Changelog\n\n## 1.2.3\n\n- one\n- two\n\n## 1.2.2\n\n- old\n',
+  });
+  try {
+    const r = spawnSync(process.execPath, [join(REPO, 'scripts/release-notes.mjs'), '1.2.3'], {
+      encoding: 'utf8',
+      cwd: dir,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, '- one\n- two\n');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release-notes sin seccion sale con 1', () => {
+  const dir = tempDir({ 'CHANGELOG.md': '# Changelog\n\n## 1.2.3\n\n- one\n' });
+  try {
+    const r = spawnSync(process.execPath, [join(REPO, 'scripts/release-notes.mjs'), '9.9.9'], {
+      encoding: 'utf8',
+      cwd: dir,
+    });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /no changelog section/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
