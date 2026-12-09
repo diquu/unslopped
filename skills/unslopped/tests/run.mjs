@@ -466,3 +466,14 @@ test('install-hook dry-run no escribe, install fija y uninstall retira solo lo s
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('README.es.md tiene la misma estructura de secciones que README.md', () => {
+  const levels = (text) =>
+    text
+      .split('\n')
+      .filter((l) => /^#{1,6}\s/.test(l))
+      .map((l) => l.match(/^#+/)[0]);
+  const en = readFileSync(join(REPO, 'README.md'), 'utf8');
+  const es = readFileSync(join(REPO, 'README.es.md'), 'utf8');
+  assert.deepEqual(levels(es), levels(en));
+});
