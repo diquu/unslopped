@@ -19,3 +19,7 @@ Edit `skills/unslopped/scripts/vocab.mjs`, then run `npm run banned` and commit 
 ## Scope
 
 Keep a pull request to one change. A fix to a checker rule and a change to the word table belong in separate pull requests unless the second is required by the first.
+
+## Commit hook
+
+`node scripts/install-hook.mjs` sets `core.hooksPath` to this repo's `.githooks`. Add `--dry-run` to preview the change without writing anything, and `--uninstall` to remove it again. Uninstall refuses to touch a `core.hooksPath` that points somewhere else.
